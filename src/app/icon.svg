@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="FurMarket paw mark">
+  <g fill="#0078d4">
+    <ellipse cx="32" cy="43" rx="15" ry="12" />
+    <ellipse cx="15" cy="28" rx="6" ry="8" transform="rotate(-20 15 28)" />
+    <ellipse cx="26" cy="17" rx="6" ry="8.5" transform="rotate(-6 26 17)" />
+    <ellipse cx="38" cy="17" rx="6" ry="8.5" transform="rotate(6 38 17)" />
+    <ellipse cx="49" cy="28" rx="6" ry="8" transform="rotate(20 49 28)" />
+  </g>
+</svg>

@@ -1,0 +1,33 @@
+// Append-only record of privileged and security-relevant events. The application role can only
+// INSERT and SELECT (see the security migration). There is deliberately no foreign key on
+// targetId, because the log must outlive the rows it describes.
+model AuditLog {
+  id         String   @id @default(uuid(7)) @db.Uuid
+  actorId    String?  @map("actor_id") @db.Uuid
+  actor      User?    @relation(fields: [actorId], references: [id], onDelete: Restrict)
+  actorRole  String?  @map("actor_role")
+  action     String
+  targetType String?  @map("target_type")
+  targetId   String?  @map("target_id")
+  reason     String?
+  metadata   Json?
+  ip         String?  @db.Inet
+  requestId  String?  @map("request_id")
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([createdAt(sort: Desc)])
+  @@index([actorId, createdAt(sort: Desc)])
+  @@index([targetType, targetId, createdAt(sort: Desc)])
+  @@map("audit_logs")
+}
+
+// One row per rate-limit key. The window resets in place (fixed window), so the table does not
+// grow per request. Converted to UNLOGGED in the security migration: losing it in a crash is fine.
+model RateLimitBucket {
+  key         String   @id
+  windowStart DateTime @map("window_start") @db.Timestamptz(3)
+  count       Int
+
+  @@index([windowStart])
+  @@map("rate_limit_buckets")
+}

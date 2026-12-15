@@ -1,0 +1,262 @@
+@import "tailwindcss";
+
+/*
+ * Design tokens. Dark is the default theme and starts from VS Code "Dark Modern"; the light theme
+ * is opt-in and starts from VS Code "Light Modern". The server renders the user's choice into
+ * <html data-theme="dark | light | system"> from a cookie, so there is no flash and no inline
+ * script (the CSP forbids one without a nonce). "system" follows the browser through the media
+ * query below.
+ *
+ * Values are adjusted from the VS Code originals only where they fail WCAG 2.2 AA. The unit test
+ * src/styles/tokens.test.ts parses THIS file and checks every text and UI pair in every theme, so
+ * a palette change that fails AA cannot be committed. Keep the light block and the "system"
+ * block identical; the test checks that too.
+ *
+ * Adjustments from VS Code: --input-border (decorative #3c3c3c fails 3:1), --raised/--overlay
+ * (lighter than the editor so cards read as raised), --danger/--success (the originals are
+ * under 4.5:1 on raised surfaces in the dark theme).
+ */
+:root {
+  color-scheme: dark;
+  --page: #1f1f1f;
+  --chrome: #181818;
+  --raised: #252526;
+  --overlay: #2b2b2b;
+  --border: #3c3c3c;
+  --fg: #cccccc;
+  --fg-strong: #ffffff;
+  --muted: #9d9d9d;
+  --primary: #0078d4;
+  --primary-hover: #026ec1;
+  --primary-fg: #ffffff;
+  --link: #4daafc;
+  --focus: #3794ff;
+  --input: #313131;
+  --input-border: #858585;
+  --danger: #ff7b72;
+  --danger-solid: #d13f39;
+  --danger-solid-hover: #b8322d;
+  --danger-solid-fg: #ffffff;
+  --success: #3fb950;
+  --warning: #d29922;
+  --info: #58a6ff;
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+  --page: #ffffff;
+  --chrome: #f8f8f8;
+  --raised: #f8f8f8;
+  --overlay: #ffffff;
+  --border: #d4d4d4;
+  --fg: #3b3b3b;
+  --fg-strong: #1f1f1f;
+  --muted: #616161;
+  --primary: #005fb8;
+  --primary-hover: #0258a8;
+  --primary-fg: #ffffff;
+  --link: #005fb8;
+  --focus: #005fb8;
+  --input: #ffffff;
+  --input-border: #767676;
+  --danger: #c72e0f;
+  --danger-solid: #c72e0f;
+  --danger-solid-hover: #a82609;
+  --danger-solid-fg: #ffffff;
+  --success: #1a7f37;
+  --warning: #9a6700;
+  --info: #0969da;
+}
+
+@media (prefers-color-scheme: light) {
+  :root[data-theme="system"] {
+    color-scheme: light;
+    --page: #ffffff;
+    --chrome: #f8f8f8;
+    --raised: #f8f8f8;
+    --overlay: #ffffff;
+    --border: #d4d4d4;
+    --fg: #3b3b3b;
+    --fg-strong: #1f1f1f;
+    --muted: #616161;
+    --primary: #005fb8;
+    --primary-hover: #0258a8;
+    --primary-fg: #ffffff;
+    --link: #005fb8;
+    --focus: #005fb8;
+    --input: #ffffff;
+    --input-border: #767676;
+    --danger: #c72e0f;
+    --danger-solid: #c72e0f;
+    --danger-solid-hover: #a82609;
+    --danger-solid-fg: #ffffff;
+    --success: #1a7f37;
+    --warning: #9a6700;
+    --info: #0969da;
+  }
+}
+
+@theme inline {
+  --color-page: var(--page);
+  --color-chrome: var(--chrome);
+  --color-raised: var(--raised);
+  --color-overlay: var(--overlay);
+  --color-border: var(--border);
+  --color-fg: var(--fg);
+  --color-fg-strong: var(--fg-strong);
+  --color-muted: var(--muted);
+  --color-primary: var(--primary);
+  --color-primary-hover: var(--primary-hover);
+  --color-primary-fg: var(--primary-fg);
+  --color-link: var(--link);
+  --color-focus: var(--focus);
+  --color-input: var(--input);
+  --color-input-border: var(--input-border);
+  --color-danger: var(--danger);
+  --color-danger-solid: var(--danger-solid);
+  --color-danger-solid-hover: var(--danger-solid-hover);
+  --color-danger-solid-fg: var(--danger-solid-fg);
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+  --color-info: var(--info);
+  /* The font families are set by next/font in src/app/fonts.ts; the stacks are the fallbacks. */
+  --font-sans:
+    var(--font-body), system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial,
+    sans-serif;
+  --font-heading:
+    var(--font-display), system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial,
+    sans-serif;
+  --shadow-overlay: 0 8px 24px rgb(0 0 0 / 0.35);
+}
+
+body {
+  background: var(--page);
+  color: var(--fg);
+  font-family: var(--font-sans);
+}
+
+h1,
+h2,
+h3 {
+  font-family: var(--font-heading);
+}
+
+:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+::selection {
+  background: var(--primary);
+  color: var(--primary-fg);
+}
+
+/* Motion is decoration here; people who ask for less of it get none. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+
+  /* A still spinner must still be visible. */
+  .paw-spinner ellipse {
+    animation: none !important;
+    opacity: 1;
+  }
+}
+
+/* The loading spinner: each pad lights up in turn. */
+@keyframes paw-step {
+  0%,
+  100% {
+    opacity: 0.25;
+  }
+  35% {
+    opacity: 1;
+  }
+}
+
+.paw-spinner ellipse {
+  animation: paw-step 1.2s ease-in-out infinite;
+}
+
+.paw-spinner ellipse:nth-child(1) {
+  animation-delay: 0s;
+}
+.paw-spinner ellipse:nth-child(2) {
+  animation-delay: 0.15s;
+}
+.paw-spinner ellipse:nth-child(3) {
+  animation-delay: 0.3s;
+}
+.paw-spinner ellipse:nth-child(4) {
+  animation-delay: 0.45s;
+}
+.paw-spinner ellipse:nth-child(5) {
+  animation-delay: 0.6s;
+}
+
+/* Skeleton placeholders breathe slowly. */
+@keyframes skeleton-breathe {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.55;
+  }
+}
+
+.skeleton {
+  animation: skeleton-breathe 1.8s ease-in-out infinite;
+}
+
+/* While a modal dialog is open the page behind it must not scroll. */
+body:has(dialog:modal) {
+  overflow: hidden;
+}
+
+/* An on/off switch built on a real checkbox, so it keeps native keyboard and form behavior. */
+.switch {
+  appearance: none;
+  position: relative;
+  flex-shrink: 0;
+  inline-size: 2.75rem;
+  block-size: 1.5rem;
+  border: 1px solid var(--input-border);
+  border-radius: 9999px;
+  background: var(--input);
+  cursor: pointer;
+  transition: background-color 0.15s;
+}
+
+.switch::before {
+  content: "";
+  position: absolute;
+  inset-block-start: 0.125rem;
+  inset-inline-start: 0.125rem;
+  inline-size: 1rem;
+  block-size: 1rem;
+  border-radius: 9999px;
+  background: var(--fg-strong);
+  transition: transform 0.15s;
+}
+
+.switch:checked {
+  border-color: var(--primary);
+  background: var(--primary);
+}
+
+.switch:checked::before {
+  background: var(--primary-fg);
+  transform: translateX(1.25rem);
+}
+
+.switch:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}

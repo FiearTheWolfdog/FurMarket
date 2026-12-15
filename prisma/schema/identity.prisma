@@ -1,0 +1,40 @@
+enum ProfileVisibility {
+  PUBLIC
+  SIGNED_IN
+}
+
+enum PolicyKey {
+  TERMS
+  PRIVACY
+  CONTENT_POLICY
+  CREATOR_RIGHTS
+}
+
+model Profile {
+  userId          String            @id @map("user_id") @db.Uuid
+  user            User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  username        String
+  usernameLower   String            @unique @map("username_lower")
+  displayName     String            @map("display_name")
+  bio             String            @default("")
+  timezone        String?
+  websiteUrl      String?           @map("website_url")
+  visibility      ProfileVisibility @default(PUBLIC)
+  searchIndexable Boolean           @default(false) @map("search_indexable")
+  createdAt       DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime          @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@map("profiles")
+}
+
+model PolicyAcceptance {
+  id         String    @id @default(uuid(7)) @db.Uuid
+  userId     String    @map("user_id") @db.Uuid
+  user       User      @relation(fields: [userId], references: [id], onDelete: Restrict)
+  policyKey  PolicyKey @map("policy_key")
+  version    String
+  acceptedAt DateTime  @default(now()) @map("accepted_at") @db.Timestamptz(3)
+
+  @@unique([userId, policyKey, version])
+  @@map("policy_acceptances")
+}
