@@ -2,7 +2,7 @@
 
 **Status:** Direction approved by the owner on 2026-12-15; tables are finalized phase by phase · **Last updated:** 2026-12-15 · **Target:** PostgreSQL 17 or 18 (minimum 16), Prisma 7
 
-This is the relationship review the spec asks for **before** the final Prisma schema is written. The schema grows phase by phase (section 12); this document is the map, not a single migration. See [ARCHITECTURE.md](./ARCHITECTURE.md) for context and [SECURITY_AND_MODERATION.md](./SECURITY_AND_MODERATION.md) for the controls that depend on these constraints.
+This is the relationship review the spec asks for **before** the final Prisma schema is written. The schema grows phase by phase (section 12); this document is the map, not a single migration. See [ARCHITECTURE.md](./ARCHITECTURE.md) for context and [SECURITY_AND_MODERATION.md](./SECURITY_AND_MODERATION.md) for the controls that depend on these constraints. Section 14 is a **proposal** for the age-safety and enforcement tables ([age safety plan](./AGE_SAFETY.md)); it is not built.
 
 ## 1. Conventions
 
@@ -142,6 +142,8 @@ Columns listed are the key ones, not exhaustive. Every table also has `created_a
 | `audit_logs` | `actor_id` (nullable for system), `actor_role`, `action`, `target_type`, `target_id`, `reason`, `metadata` (JSONB, no secrets), `ip`, `request_id` | Append-only. Indexes: (`created_at` desc), (`actor_id`, `created_at` desc), (`target_type`, `target_id`, `created_at` desc). No foreign key on `target_id` |
 | `rate_limit_buckets` | `key` (primary key), `window_start`, `count` | One row per key; the fixed window resets in place, so the table does not grow per request (a single atomic upsert counts each attempt). Created `UNLOGGED` (loss on crash is acceptable). Index on `window_start`. Rows older than 7 days are dead (no rule may use a longer window) and about one call in a hundred deletes a bounded batch of them, so no scheduled job is needed |
 | `user_blocks` | `blocker_id`, `blocked_id` | Primary key (`blocker_id`, `blocked_id`); `CHECK (blocker_id <> blocked_id)`; index on `blocked_id` |
+
+> **Proposed change (section 14):** the age columns on `users` are replaced by an `age_profiles` table with a three-value classification, and a first-class age acknowledgment and enforcement schema is added. Nothing in section 14 is built or approved yet.
 
 ### 4.2 Creators, taxonomy, media, portfolio (Phase 2)
 
@@ -342,7 +344,7 @@ COMMIT
 
 ## 10. Privacy, deletion, and retention
 
-- **Data minimization.** The MVP does not collect legal names, birth dates, phone numbers, or street addresses. It stores an age affirmation timestamp and a self-declared age group (`ADULT` or `TEEN_13_17`), not a date of birth. Email and age group are never exposed publicly. Accounts in the teen group default to not being search-engine indexed and cannot enable indexing (D-26).
+- **Data minimization.** The MVP does not collect legal names, birth dates, phone numbers, or street addresses. It stores an age affirmation timestamp and a self-declared age group (`ADULT` or `TEEN_13_17`), not a date of birth. Email and age group are never exposed publicly. Accounts in the teen group default to not being search-engine indexed and cannot enable indexing (D-26). _Proposal pending (section 14): collect a birth month and year at sign-up, keep it only while the account is a minor, and delete it when the account becomes an adult._
 - **Account deletion.** The user row is tombstoned (random non-routable email, `deleted_at`), sessions and credentials are removed, PII and user-owned content are hard-deleted through each module's `eraseUserData`, and rows that counterparties legitimately need (commissions and the shared conversation for them) stay attributed to "Deleted user". Stored media is deleted through the job queue. A test introspects the Prisma schema and fails if a table referencing users has no erase handler.
 - **Accounts that never confirm their email** are the one case of a hard delete, because they never held content: after 7 days the user row goes together with its profile, sessions, credentials, and policy acceptances (that foreign key is `RESTRICT`, so the clean-up deletes those rows first, in the same transaction and with the user rows locked). Staff accounts and accounts with audit history are exempt.
 - **Retention windows are proposals needing owner and legal sign-off (D-25):** session IP and user agent removed shortly after the session ends; audit logs kept 12 months online; soft-deleted moderation evidence kept 90 days, then purged by job; backups hold deleted data until they expire, which the privacy policy must state.
@@ -377,6 +379,8 @@ Rules: keyset pagination for every list that can grow; capped counts instead of 
 
 Migrations are forward-only and reviewed. Risky changes use expand-and-contract. Each phase review checks the generated SQL for missing indexes and constraints.
 
+**Proposed insertions (section 14).** Milestone S1 adds `age_profiles`, `age_status_events`, and `age_review_requests`, and the `AGE_ACCURACY` and `PARENTAL_AGREEMENT` policy keys, before M1.3. Milestone S3 adds `moderation_cases`, `case_notes`, `case_evidence`, `account_terminations`, `appeals`, and `blocked_identifiers`, and pulls `reports`, `moderation_actions`, and `account_restrictions` forward from Phase 6.
+
 ## 13. Open schema questions
 
 | Question | Recommended default | Needed by |
@@ -387,3 +391,70 @@ Migrations are forward-only and reviewed. Risky changes use expand-and-contract.
 | Do slot limits auto-change availability? | No: status is manual, the slot limit only blocks confirmation beyond the limit (D-19) | Phase 2 |
 | Retention windows (D-25) | As in section 10 | Phase 6 |
 | Amendments after acceptance (D-24) | Not in the MVP; cancel and create a new commission | Phase 5 |
+
+## 14. Age safety and enforcement schema (proposed)
+
+**Status: proposed, not built, not approved.** It supports the [age safety plan](./AGE_SAFETY.md) and [security plan section 13](./SECURITY_AND_MODERATION.md). Column lists are the key ones. Every table also has `created_at`, and `updated_at` where rows change.
+
+### 14.1 Principles
+
+- **Reuse the planned tables.** `reports`, `moderation_actions`, and `account_restrictions` (section 4.6) are pulled forward and extended, not duplicated.
+- **Every migration that creates tables ends with `SELECT furmarket_secure_public_tables();`** (deny-all row-level security and revoked Data API grants), as for every table so far. The existing catalog test then covers the new tables automatically.
+- **Append-only where history matters.** `age_status_events`, `case_notes`, and `case_evidence` get `UPDATE`, `DELETE`, and `TRUNCATE` revoked from the application role, like `audit_logs`.
+- **Private investigation data has no public path:** deny-all row-level security, no grants for hosting-platform API roles, the Data API switched off, no hosting-platform client in the app, and a staff-only repository.
+- **Forward-only migrations, expand then contract** for the replaced `users` columns (section 14.4).
+
+### 14.2 New and extended enumerations
+
+```text
+AgeClassification   MINOR, ADULT, UNKNOWN
+AgeBasis            SELF_ATTESTED, STAFF_CONFIRMED          (VERIFIED is deliberately absent: adding it takes a migration, which the owner must approve a verification method for first)
+AgeStatusReason     REGISTRATION, AUTO_AGE_UP, SELF_COMPLETION, CORRECTION_REQUEST,
+                    STAFF_DECISION, APPEAL_OUTCOME, LEGACY_MIGRATION
+AgeReviewKind       COMPLETE_STATUS, CORRECTION, DISPUTE
+AgeReviewStatus     OPEN, APPROVED, REJECTED, WITHDRAWN
+AgeReportSubreason  MINOR_AS_ADULT, ADULT_AS_MINOR, RESTRICTION_BYPASS, OTHER_AGE_SAFETY
+CaseKind            AGE_MISREPRESENTATION, GENERAL
+CaseStatus          OPEN, TRIAGED, INFO_REQUESTED, UNDER_REVIEW, DECIDED, APPEALED, APPEAL_DECIDED, CLOSED
+CaseOutcome         NO_ACTION, GOOD_FAITH_CORRECTION, RESTRICTION, SUSPENSION, TERMINATION, ESCALATED
+AppealStatus        OPEN, UPHELD, MODIFIED, OVERTURNED, WITHDRAWN
+PolicyKey           + AGE_ACCURACY, PARENTAL_AGREEMENT
+ReportReason        + AGE_MISREPRESENTATION
+RestrictionKind     + AGE_REVIEW
+```
+
+### 14.3 Tables
+
+| Table | Key columns | Constraints, indexes, and notes |
+| --- | --- | --- |
+| `age_profiles` | `user_id` (primary key, foreign key to `users`), `classification`, `basis`, `birth_year_month` (a date on the first of the month; nullable), `adult_from` (nullable), `classified_at`, `adult_only_discovery`, `adult_only_interactions`, `adult_only_commission_clients`, `adult_only_commission_creators` (all `NOT NULL`, default false), `legacy_age_group` (nullable, dropped later) | `CHECK (classification = 'ADULT' OR NOT (adult_only_discovery OR adult_only_interactions OR adult_only_commission_clients OR adult_only_commission_creators))`; `CHECK (classification <> 'ADULT' OR birth_year_month IS NULL)`; `CHECK (classification <> 'MINOR' OR (birth_year_month IS NOT NULL AND adult_from IS NOT NULL))`. Partial index on `adult_from` where `classification = 'MINOR'` for the daily job. **A missing row means `UNKNOWN`** in every read. `birth_year_month` is selected only by named functions in the age module. Never in any public object. Basis only matters for `MINOR` and `ADULT` |
+| `age_status_events` | `id`, `user_id`, `from_classification` (nullable), `to_classification`, `basis`, `reason`, `actor_id` (null for the system), `case_id` (nullable) | Append-only. Index (`user_id`, `created_at` desc). A **deferred constraint trigger** on `age_profiles` refuses any change to `classification` unless an event for the same user and new value was written in the same transaction, so no code path can change it silently. Holds no birth data |
+| `age_review_requests` | `id`, `user_id`, `kind`, `status`, `statement` (length-capped), `requested_classification`, `decided_by`, `decided_at`, `decision_note`, `case_id` (nullable) | Partial unique index: one `OPEN` request per user. Staff only |
+| `policy_acceptances` (existing) | New keys `AGE_ACCURACY` and `PARENTAL_AGREEMENT` | No column change. The acknowledgment is a row with the policy version and `accepted_at`. Unique (`user_id`, `policy_key`, `version`) already exists |
+| `reports` (section 4.6, pulled forward) | Adds `subreason` and `case_id` | `CHECK (reason <> 'AGE_MISREPRESENTATION' OR subreason IS NOT NULL)`. Partial unique index: one open report per reporter, target, and reason. The reporter is never selected into anything the reported person can read |
+| `moderation_cases` | `id`, `kind`, `status`, `priority`, `subject_user_id`, `opened_from_report_id`, `assigned_to`, `legal_review`, `legal_hold`, `outcome`, `decided_by`, `second_reviewer_id`, `decided_at`, `decision_summary`, `closed_at` | Index (`status`, `priority`, `created_at`). `CHECK (outcome IS NULL OR status IN ('DECIDED','APPEALED','APPEAL_DECIDED','CLOSED'))`; `CHECK (decided_by IS NULL OR decided_by <> subject_user_id)`; a termination requires a non-empty `decision_summary` |
+| `case_notes` | `id`, `case_id`, `author_id`, `body` | Append-only. A correction is a new note |
+| `case_evidence` | `id`, `case_id`, `added_by`, `source_type`, `source_id`, `snapshot` (JSONB), `captured_at` | Append-only and never edited. May contain private text, so staff only, with the retention in D-25 |
+| `account_restrictions` (section 4.6, extended) | Adds `case_id` and `interim` | Partial index on active restrictions per user. Reason required |
+| `account_terminations` | `user_id` (primary key), `case_id`, `reason`, `decided_by`, `decided_at`, `appeal_deadline`, `appeal_status`, `legal_hold` | The user row is tombstoned, never hard-deleted, so the record survives (existing deletion design). Foreign keys are `RESTRICT` |
+| `appeals` | `id`, `case_id`, `subject_user_id`, `status`, `statement`, `submitted_at`, `reviewer_id`, `decided_at`, `decision_note`, `token_hash` | Partial unique index: one open appeal per case. A trigger refuses a `reviewer_id` equal to the case's `decided_by`. The emailed link stores only a hash of its token |
+| `blocked_identifiers` | `id`, `kind` (`EMAIL_HMAC`), `value_hash`, `case_id`, `expires_at`, `lifted_at` | Unique (`kind`, `value_hash`) where `lifted_at IS NULL`. The hash is keyed with a server-side secret (a new `IDENTIFIER_HMAC_KEY` variable, listed in `.env.example` when built), so a database leak does not reveal addresses |
+| `audit_logs` (existing) | Adds `case_id` and `appeal_id` (both nullable, no foreign key because the log must outlive the rows) | `CHECK ((action NOT LIKE 'moderation.%' AND action NOT LIKE 'age.%') OR COALESCE(char_length(reason), 0) >= 3)`. The `COALESCE` matters: a CHECK treats an unknown (NULL) result as a pass, so without it a moderation action with no reason would slip through. Index (`case_id`, `created_at` desc). Still append-only |
+
+### 14.4 Migration strategy for existing accounts (Part 19)
+
+Nothing is deployed, so only development and test accounts exist. The migration is still written as if real data existed.
+
+1. **Expand.** Create the enums and the three S1 tables. Leave `users.age_group` and `users.age_affirmed_at` untouched.
+2. **Backfill in one transaction.** For every existing user, insert an `age_profiles` row with `classification = 'UNKNOWN'` and `legacy_age_group = users.age_group`, plus an `age_status_events` row with reason `LEGACY_MIGRATION`. **No existing account becomes `ADULT`.**
+3. **Verify** with queries that the migration test also runs: one profile row per user, zero `ADULT` rows created from legacy data, every row has an event.
+4. **Run one release with both** the old and the new columns, the code reading only the new ones. The previous app version keeps working if a rollback is needed.
+5. **Contract.** A later migration drops `users.age_group`, `users.age_affirmed_at`, and `legacy_age_group` after the owner confirms.
+
+The migration test (age scenario 25) applies the migrations up to the previous one, inserts legacy-format rows, applies the new migration, and asserts the result. The integration harness will gain a "migrate to version N" option for that.
+
+### 14.5 Access control
+
+- Row-level security and grants: as in 14.1. The existing catalog test fails if a table lacks RLS or if a Data API role holds a grant.
+- A test confirms the application role cannot `UPDATE` or `DELETE` the append-only tables.
+- A snapshot test confirms that no public or cross-user object contains `birth_year_month`, a report's reporter, or a case note.

@@ -1,8 +1,8 @@
 # FurMarket — Development Roadmap
 
-**Status:** Plan approved by the owner on 2026-12-15; Phase 1 in progress · **Last updated:** 2026-12-15
+**Status:** Plan approved by the owner on 2026-12-15; Phase 1 in progress; **section 9 (age safety, enforcement, and deployment) is proposed and awaiting approval** · **Last updated:** 2026-12-15
 
-Companion documents: [Architecture](./ARCHITECTURE.md) · [Database design](./DATABASE_DESIGN.md) · [Security and moderation](./SECURITY_AND_MODERATION.md) · [Checklist](./CHECKLIST.md) · [Decisions](./DECISIONS.md)
+Companion documents: [Architecture](./ARCHITECTURE.md) · [Database design](./DATABASE_DESIGN.md) · [Security and moderation](./SECURITY_AND_MODERATION.md) · [Age safety](./AGE_SAFETY.md) · [Deployment](./DEPLOYMENT.md) · [Production checklist](./PRODUCTION_CHECKLIST.md) · [Checklist](./CHECKLIST.md) · [Decisions](./DECISIONS.md)
 
 ## 1. Working rules
 
@@ -26,6 +26,8 @@ Sizing is relative (S, M, L, XL), not a time estimate.
 | 5 | Commission management: records, state machine, timeline, dashboards | L | 4 |
 | 6 | Communication and moderation: messaging, notifications, reports, blocking, admin tools | XL | 5 |
 | 7 | Testing and deployment preparation: full regression, performance, security, accessibility, runbooks | L | 6 |
+
+**Proposed insertion (section 9):** the age-safety milestones S1 to S3 sit between M1.2 and M1.3, and a deployment track (D0 to D4) runs alongside the phases. Neither starts until the owner approves them (D-34).
 
 ## 3. Phase 1 — Project foundation (detailed plan)
 
@@ -176,7 +178,62 @@ A phase is complete only when all of the following are true and recorded:
 | R7 | Scope creep | MVP-first rule; long-term list frozen |
 | R8 | Cross-phase dependencies (inquiries, questions, messaging) | Section 5 gating; re-sequencing offered if a beta is wanted early |
 | R9 | Windows development quirks | Default PowerShell execution policy blocks `npm.ps1` (run `npm.cmd`, or use cmd); native modules need Node-compatible prebuilds; line endings forced to LF by `.gitattributes`; embedded PostgreSQL cannot run from an elevated shell |
-| R12 | TLS to github.com fails from the development machine: the certificate chain is not trusted by Windows or git (`SEC_E_UNTRUSTED_ROOT`) or by Node (`SELF_SIGNED_CERT_IN_CHAIN`); a network proxy or security software doing HTTPS inspection is a common cause | Never disable certificate verification. Before pushing or cloning from GitHub, trust the inspecting root certificate (for example via git's `http.sslCAInfo`) or fix the network path. Until then CI actions are pinned by major tag, and SHA pinning is a tracked checklist item |
+| R12 | **Resolved 2026-12-15.** Earlier, TLS to github.com failed from the development machine (an untrusted certificate chain, probably HTTPS inspection by a network proxy or security software). It now works from git, Node, and the browser tools, and the first push succeeded. The VS Code agent shell disables credential prompts (`GIT_TERMINAL_PROMPT=0` and `GCM_INTERACTIVE=Never`), so pushes from it go through VS Code's Git tooling or the owner's own terminal | Keep the rule: never disable certificate verification. CI actions are pinned by major tag, and SHA pinning stays a tracked checklist item |
 | R13 | A transitive dependency publishes a security advisory between our checks (it happened in M1.1: `effect`, via `prisma`, GHSA-7589-6fvf-x4pw) | `npm audit` is part of every milestone gate and of CI; use `overrides` for a patched same-major release with a recorded removal condition (ADR-025) |
 | R14 | Distributed credential guessing: the per-pair and per-IP sign-in limits do not stop an attacker rotating addresses | Accepted for now (security plan section 6); CAPTCHA or an edge WAF rule in Phase 7 |
 | R15 | Better Auth writes its own log lines to the console in a format that bypasses our structured, redacting logger | Route its `logger` option into pino in M1.3, before more auth flows (reset, change email) log through it |
+| R16 | **(Proposed track)** Self-reported ages are not verified, so every age protection rests on honesty plus reports and review | Say so everywhere and never use "verified" wording; enforcement and review in S3; revisit verification with counsel ([age safety plan section 13](./AGE_SAFETY.md)) |
+| R17 | **(Proposed track)** Showing age labels or minors' profiles helps people who target young users | D-30 (signed-in viewers only, recommended), private and non-indexed defaults, structured first contact, elevated report priority |
+| R18 | **(Proposed track)** A forgotten query or action bypasses an age rule | ADR-030: compile-time, registry-time, database-time, and test-time guards; one scenario suite per surface |
+| R19 | **(Proposed track)** Moderation capacity and legal exposure: one administrator, appeals, response targets, child-safety reporting procedures | D-32; the S3 scope; written procedures reviewed by counsel; no public launch without staffing and those procedures |
+| R20 | **(Proposed track)** Staging touches production data | ADR-034 and D-36: separate projects and secrets, and a startup fingerprint check |
+| R21 | **(Proposed track)** Mail that must arrive is lost because `after()` is best-effort | ADR-035: a durable outbox drained by a scheduled job (needs a scheduler faster than once a day) |
+| R22 | The repository is public, so plans and the security design are readable by anyone | Secrets verified absent (scan, fresh clone, `.gitignore` tests); D-39 (consider private until launch); turn on GitHub secret scanning and push protection; D-22 (license) |
+
+## 9. Age safety, enforcement, and deployment (proposed, 2026-12-15)
+
+The owner's master requirements update (34 parts) adds an age-safety and enforcement track and a deployment track. **This section is a proposal.** Nothing in it is built, and nothing starts until the owner approves it (D-34 asks about the order). Details: [age safety plan](./AGE_SAFETY.md), [security plan section 13](./SECURITY_AND_MODERATION.md), [database design section 14](./DATABASE_DESIGN.md), [deployment guide](./DEPLOYMENT.md).
+
+### 9.1 Age-safety milestones, between M1.2 and M1.3
+
+The owner's priority order is: age classification and account safety; then adult-only discovery and interaction; then misrepresentation enforcement and moderation; then security and legal readiness; then infrastructure; then deployment documentation.
+
+| Milestone | Scope | Exit criteria |
+| --- | --- | --- |
+| **S1 Age classification and registration** (M) | `age_profiles`, `age_status_events`, `age_review_requests`; age screen first (birth month and year, D-27); under-13 refusal; acknowledgment checkbox and `AGE_ACCURACY` acceptance; legacy backfill to `UNKNOWN` (D-28); the actor loads the classification (missing means `UNKNOWN`); pure classification and age-up functions plus a daily age-up job; `AgeBadge`; account page; the Terms "Age accuracy" section | Age scenarios 10, 11, 13, 15, 21, and 25 pass at their layers; the migration test passes; a scan finds no "verified" wording for self-reported ages; axe-clean new screens; `npm run check` and `npm run test:e2e` green |
+| **S2 Age Preferences and the enforcement framework** (M) | Settings page and four preferences with the database CHECK; `visibleToViewer`, `canView`, `canInteract`, `canTransact`; the `Viewer` convention; the `age` declaration in `defineAction` with its registry test; neutral messages; the scenario-suite harness; the existing-relationship policy written into code comments and tests where it applies | Policy unit tests exhaustive; database-filter tests on seeded rows; age scenarios 1 to 7, 12, 14, and 24 pass at the policy and database level, with surface-level tests listed as pending until each surface exists |
+| **S3 Trust and Safety core** (XL) | Reports including the age category, cases, notes, evidence, restrictions and suspension enforced in the action runner, termination records, appeals, blocked identifiers, audit extensions, two-factor for staff, a minimal staff queue and case view; written procedures for legal escalation | Age scenarios 16 to 20, 22, and 23 pass; staff-boundary tests; every moderation action has a reason and an audit entry; the escalation procedures are written (and flagged for counsel) |
+
+After S3 the plan continues with M1.3 (account lifecycle, now honoring legal holds), M1.4 (profiles, with age labels on profile views), and the M1.5 gate, which now includes the age-safety review. Phases 2 to 7 then add the age scenarios that need their surfaces: each phase's exit criteria list the scenarios it completes.
+
+### 9.2 Deployment track (parallel; the owner approves each step)
+
+| Step | Scope | State |
+| --- | --- | --- |
+| D0 Repository | Code on GitHub with a hardened `.gitignore`, a secret scan, and a README update | **Done 2026-12-15.** Initial commit pushed to `main`; CI passed lint, typecheck, unit tests, build, and the dependency audit on Linux |
+| D1 Guides | [Deployment guide](./DEPLOYMENT.md) and [production checklist](./PRODUCTION_CHECKLIST.md) | Written as a proposal (documentation only) |
+| D2 Staging | A separate Supabase staging project, Vercel preview wiring, an SMTP sandbox, the bootstrap SQL, and verification of everything marked unverified (pooler behavior with the `pg` driver, `after()`, Argon2 on Vercel, the client IP header, the Data API switched off, the `BYPASSRLS` role) | Needs the owner's accounts and approval. Nothing is purchased without approval |
+| D3 Readiness audit | The 20-item audit (Part 24) re-run with results and fixes | After S1 to S3 and M1.3 to M1.5 |
+| D4 Launch | Production deployment | Only on the owner's explicit approval, with legal review complete and the [launch checklist](./PRODUCTION_CHECKLIST.md) verified |
+
+### 9.3 Where each part of the owner's requirements is handled
+
+| Parts | Topic | Handled in |
+| --- | --- | --- |
+| 1, 2, 34 | Process, priorities, plan-first approval | `AGENTS.md`, this section, [decisions D-34](./DECISIONS.md) |
+| 3 | Age classification | [Age safety section 3](./AGE_SAFETY.md); S1 |
+| 4 | Age-group labels | Age safety section 5; S1 for the component, then each surface |
+| 5, 6, 7 | Adult-only discovery, interaction, and commission rules | Age safety sections 6 and 7; S2, then each surface |
+| 8 | Protections for minors | Age safety section 9; S1 to S3 and Phases 4 to 6 |
+| 9 | Existing conversations, commissions, and age changes | Age safety section 10; written now, enforced with Phases 4 to 6 |
+| 10 to 15 | Misrepresentation policy, enforcement, reporting, investigations, verification, legal escalation | [Security plan section 13](./SECURITY_AND_MODERATION.md) and age safety section 13; S3 |
+| 16, 17 | Terms wording, registration acknowledgment | Security plan section 13.9; S1 |
+| 18 | Age Preferences interface | Age safety section 6; S2 |
+| 19 | Database | [Database design section 14](./DATABASE_DESIGN.md); S1 to S3 |
+| 20, 21 | Security requirements, tests | Security plan T21 to T29 and section 12; age safety section 14; every milestone |
+| 22 | Legal and privacy readiness | Security plan sections 11 and 13.9; before launch |
+| 23, 24 | Deployment objective, readiness audit | [Deployment guide](./DEPLOYMENT.md) sections 1, 2, and 11 |
+| 25 | GitHub repository | Done (D0): `.gitignore`, README, initial commit |
+| 26, 27, 28, 29, 30 | Supabase, Vercel, domain, staging, future deployments | Deployment guide sections 4 to 8 |
+| 31 | Launch checklist | [Production checklist](./PRODUCTION_CHECKLIST.md) |
+| 32, 33 | Documentation, progress tracking | The README table and the [checklist](./CHECKLIST.md) status vocabulary |

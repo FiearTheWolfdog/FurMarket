@@ -2,7 +2,7 @@
 
 **Status:** Plan approved by the owner on 2026-12-15 (per-decision status in [DECISIONS.md](./DECISIONS.md)) · **Last updated:** 2026-12-15
 
-Companion documents: [Database design](./DATABASE_DESIGN.md) · [Security and moderation](./SECURITY_AND_MODERATION.md) · [Roadmap](./ROADMAP.md) · [Checklist](./CHECKLIST.md) · [Decisions](./DECISIONS.md)
+Companion documents: [Database design](./DATABASE_DESIGN.md) · [Security and moderation](./SECURITY_AND_MODERATION.md) · [Age safety](./AGE_SAFETY.md) · [Deployment](./DEPLOYMENT.md) · [Roadmap](./ROADMAP.md) · [Checklist](./CHECKLIST.md) · [Decisions](./DECISIONS.md)
 
 ## 1. Understanding of the platform
 
@@ -116,8 +116,9 @@ flowchart LR
 | `commissions` | State machine, timeline, updates, revisions, deliverables | 5 |
 | `messaging` | Conversations, messages, read state | 6 |
 | `notifications` | In-app and email notifications, preferences | 6 |
-| `moderation` | Reports, actions, restrictions, copyright complaints, blocks | 6 |
+| `moderation` | Reports, actions, restrictions, copyright complaints, blocks | 6 (age-safety core pulled forward, proposed: milestone S3) |
 | `admin` | Staff dashboards (composition only, no domain logic of its own) | 6 |
+| `age-safety` | **(Proposed, S1 and S2)** Age classification, age-status events, the four Age Preferences, and the one age policy (`visibleToViewer`, `canView`, `canInteract`, `canTransact`) that every other module must use. [Age safety plan](./AGE_SAFETY.md) | S1 to S2 |
 
 Each module has the same internal layout:
 
@@ -267,7 +268,18 @@ Staff access to proposal or message content is not part of normal dashboards. It
 
 - `JobQueue` interface. The MVP implementation is a Postgres job table claimed with `FOR UPDATE SKIP LOCKED` and run by secret-protected scheduled endpoints (Vercel Cron or any scheduler), because serverless hosting has no long-running workers. A long-running worker (for example pg-boss) remains an option if the app later moves to containers. Needed for orphaned-upload cleanup, stored-media deletion after account deletion, email retries, and later digests.
 - `Mailer` interface with an SMTP implementation. In development, emails are written to `.data/mailbox` (read by dev tooling and E2E tests). Production boot fails without mail configuration. Auth emails are not awaited inside auth hooks, so response timing does not reveal whether an account exists.
+- **Proposed change (ADR-035):** the version-matched Next.js documentation says `after()` is best-effort, runs in the same process, is not retried, and stops at the route's maximum duration, and that work that must complete, such as sending email, belongs in a background job. When real mail exists (D-16), messages that must arrive go through a durable outbox written in the same transaction as the event and drained by a scheduled job. Vercel's free plan allows cron only once a day, which affects the schedule (deployment guide section 9).
 - **Account deletion** (Phase 1): fresh session plus emailed confirmation, then one transaction runs every module's `eraseUserData(tx, userId)`: PII and user-owned content are deleted, the user row becomes a tombstone (random non-routable email, `deleted_at`), sessions are revoked, and rows needed by counterparties (commissions, shared conversations) stay attributed to "Deleted user". Deletion is blocked while the user has non-terminal commissions. A test introspects the Prisma schema and fails if a table referencing users is not covered by an erase handler. Stored media is deleted through the job queue.
+
+### 7.9 Age policy and trust and safety (proposed)
+
+Not built; see the [age safety plan](./AGE_SAFETY.md) and [security plan section 13](./SECURITY_AND_MODERATION.md).
+
+- **One module decides.** `age-safety` answers who may see and contact whom. Other modules never read the classification or the preferences themselves; they call its functions (section 5).
+- **Hard to forget.** Read paths that return other people's content take a required `Viewer`. Write paths declare an `age` rule in `defineAction`, and the registry test fails if a contact or commission action lacks one (ADR-030).
+- **Fails toward safe.** A missing age record means `UNKNOWN`, the most restrictive value (ADR-029).
+- **Account state is checked in the runner.** Before a handler runs, the actor's active restrictions are checked, so a suspended person cannot act through any route (milestone S3).
+- **Investigation records have no public path.** Cases, evidence, appeals, and blocked identifiers are reachable only through a staff-only module, with the same deny-all protection as every table (ADR-017, ADR-032).
 
 ## 8. Media pipeline
 
@@ -370,7 +382,7 @@ A future provider adds its own tables (payment intents, payouts, refunds), a web
 
 - **Local:** Next.js dev server; PostgreSQL per ADR-015; dev mailer writing to `.data/mailbox`; storage approach decided at the start of Phase 2.
 - **CI:** GitHub Actions assumed (D-21): Node 24, a Postgres service container, jobs for lint, typecheck, unit and integration, build, E2E, and audit.
-- **Staging and production (direction: Vercel hosting and Supabase PostgreSQL, D-15):** the Next.js app on Vercel (a container image from `output: "standalone"` stays an option for self-hosting). PostgreSQL with **two dedicated roles** instead of the default `postgres` user: a migrator for DDL, and an app role with DML only and no `UPDATE` or `DELETE` on append-only tables, which needs `BYPASSRLS` because every table has deny-all row-level security (ADR-017). Runtime connections use the pooler; migrations use a direct or session-pooler URL. The Supabase Data API is switched off and no Supabase client keys are used. Also: object storage plus a separate media domain; an SMTP provider; secrets from the platform secret store; migrations as an explicit release step (`prisma migrate deploy`); backups with a documented restore drill (Phase 7). Scheduled work runs from cron-triggered endpoints (section 7.8).
+- **Staging and production (direction: Vercel hosting and Supabase PostgreSQL, D-15):** the Next.js app on Vercel (a container image from `output: "standalone"` stays an option for self-hosting). PostgreSQL with **two dedicated roles** instead of the default `postgres` user: a migrator for DDL, and an app role with DML only and no `UPDATE` or `DELETE` on append-only tables, which needs `BYPASSRLS` because every table has deny-all row-level security (ADR-017). Runtime connections use the pooler; migrations use a direct or session-pooler URL. The Supabase Data API is switched off and no Supabase client keys are used. Also: object storage plus a separate media domain; an SMTP provider; secrets from the platform secret store; migrations as an explicit release step (`prisma migrate deploy`); backups with a documented restore drill (Phase 7). Scheduled work runs from cron-triggered endpoints (section 7.8). The [deployment guide](./DEPLOYMENT.md) has the step-by-step plan, the compatibility review of this stack against Vercel and Supabase, and the checks that must be proven on a real staging project (nothing is deployed yet).
 
 ## 15. Scalability plan
 

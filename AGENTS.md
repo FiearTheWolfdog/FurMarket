@@ -10,6 +10,16 @@ Read before changing anything: [architecture](docs/ARCHITECTURE.md), [database d
 - No placeholder functionality that appears operational when it is not. Unbuilt features are absent from the UI.
 - Keep code modular and maintainable. Comment only complex logic. Keep documentation current.
 - The MVP is SFW-only and has no live payments. Never imply that funds are held, protected, or processed by the platform.
+- At the end of each phase or milestone, give the owner a summary: features completed, files created, files modified, database changes, security considerations, tests performed, tests passed or failed, known issues, remaining tasks, and recommended next steps. Track features as NOT STARTED, IN PROGRESS, IMPLEMENTED, TESTED, or BLOCKED, and use TESTED only for tests that actually ran.
+- Explain technical decisions in plain language. The owner wants to understand how the application works.
+
+## Age safety and release rules (from the owner's master requirements, 2026-12-15)
+
+- **Never describe a self-reported age as "age verified"**, in the interface, docs, or code. The age model, preferences, and enforcement are proposed in [docs/AGE_SAFETY.md](docs/AGE_SAFETY.md) and are not approved. Do not change the schema or add age behavior until the owner approves the plan (D-34).
+- Do not present generated legal text, policies, or procedures as legally approved. Flag them for counsel.
+- Do not deploy publicly, connect automatic production deployment, change or delete production data, or buy services or domains without the owner's explicit approval.
+- Never force-push or rewrite published Git history. Never commit secrets: only `.env.example` is tracked, and it holds placeholders.
+- The owner authorized the initial push to <https://github.com/FiearTheWolfdog/FurMarket> on 2026-12-15. Later pushes need the owner's say-so unless they say otherwise. The repository is public.
 
 ## Security rules
 

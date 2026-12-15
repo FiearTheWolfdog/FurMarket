@@ -6,6 +6,8 @@ Companion documents: [Architecture](./ARCHITECTURE.md) · [Database design](./DA
 
 Section 11 lists legal topics for professional review. Nothing here is legal advice.
 
+**Section 13 and threats T21 to T29 are a proposal** written on 2026-12-15 for the owner's age-safety and enforcement requirements. They are not built and not yet approved. See the [age safety plan](./AGE_SAFETY.md).
+
 ## 1. Security objectives
 
 - **Confidentiality.** Private proposals, messages, private files, and account data are visible only to authorized parties.
@@ -54,6 +56,15 @@ Trust boundaries: browser to app; app to database; app to object storage; browse
 | T18 | Open redirect through callback URLs | Only relative, same-origin paths accepted; `trustedOrigins` allowlist | Redirect tests |
 | T19 | Unauthorized storage access | Authorization before signing; signed URLs of 5 minutes or less; random keys; no bucket listing; private and public areas separated | Storage policy and signing tests |
 | T20 | Database exposed through the hosting platform's own API (Supabase Data API reaching Prisma-created tables with the public `anon` key) | Data API disabled; deny-all row-level security on every table; revoked grants for `anon`, `authenticated`, `service_role`; no Supabase client or service keys used or shipped; dedicated application role (ADR-017, ADR-020) | Integration test that every table has RLS enabled and no Data API role holds a grant; bundle test for Supabase keys |
+| T21 | **(Proposed)** Age classification tampering: editing one's own group through a form, an API call, or mass assignment, or a code path changing it silently | Only the age-safety module writes it; no input schema accepts it; a database trigger requires an `age_status_events` row for every change; a CHECK refuses adult-only flags on non-adult rows | Mass-assignment and API tests (age scenario 13); trigger and CHECK tests |
+| T22 | **(Proposed)** Bypassing age rules through a direct request, a forgotten query, a cached page, or by switching between creator and client | Viewer-scoped repositories (omitting the viewer fails to compile), an `age` declaration on contact and commission actions enforced by the registry test, rules evaluated per person and not per role, nothing viewer-specific in shared caches | The age scenario suite against every registered surface (scenarios 1 to 14 and 24) |
+| T23 | **(Proposed)** Leaking age data or private preferences through error differences, counts and facets, autocomplete, response timing, or public objects | One neutral message, one shared filter for lists, counts, facets, and suggestions, public objects carry only the label, birth month and year are selected only inside the age module | Response-diff and public-object snapshot tests |
+| T24 | **(Proposed)** Age misrepresentation in either direction, including an adult posing as a minor to reach minors | First contact is always structured, corrections go to review, reports, and the investigation workflow in section 13 | Age scenarios 15 to 20 |
+| T25 | **(Proposed)** Abuse of age reports: false reports, report spam, harassment campaigns, exposing the reporter | Per-reporter and per-target limits, de-duplication, confidential reporter identity, dismissal-ratio tracking, consequences for abusing the feature (section 13.3) | Report-abuse tests |
+| T26 | **(Proposed)** Insider abuse of investigation powers: reading private messages, leaking evidence, altering records | Role permissions, mandatory reason and case reference, two-factor, append-only audit, no self-moderation, immutable evidence, logged access (section 13.4 and 13.5) | Staff-boundary tests (age scenario 22) |
+| T27 | **(Proposed)** Ban evasion by a terminated person | Blocked identifiers (keyed hash of the normalized email), existing per-address and per-IP limits, staff review of suspected duplicates, no device fingerprinting in the MVP (section 13.7) | Age scenario 23 |
+| T28 | **(Proposed)** Mixing environments: staging connected to the production database, or test data reaching production | Separate Supabase projects, an environment fingerprint checked at startup, separate secrets and mail sandbox (ADR-034, [deployment guide](./DEPLOYMENT.md)) | Startup-guard test |
+| T29 | **(Proposed)** Losing mail that must arrive (verification, security notices, moderation notices) because work started with `after()` is best-effort | A durable email outbox drained by a scheduled job (ADR-035) | Outbox tests |
 
 ## 4. Coverage of the spec's security requirements (section 13)
 
@@ -249,6 +260,8 @@ Public fields only: display name, username, bio, chosen links, specialties, avai
 
 ### 10.9 Minors on the platform (follows from the 13+ decision, D-03 and D-26)
 
+> **Under revision.** This section describes what is built today. The [age safety plan](./AGE_SAFETY.md) (proposed 2026-12-15) replaces the two-value model with `MINOR`, `ADULT`, and `UNKNOWN`, a birth-month-and-year age screen, and labels. If the owner approves D-27 and D-30, the bullets "No date of birth is collected" and "Never public" below are superseded.
+
 The owner chose a 13+ minimum age with self-attestation and parental-consent language. That is a product decision this plan implements, and it **raises the safety bar**: a marketplace that mixes teen and adult accounts needs deliberate safeguards. The defaults below are recommendations pending the owner's confirmation and legal review.
 
 - **Sign-up.** Under-13 sign-up is refused. People choose either "I am 18 or older" or "I am 13 to 17 and a parent or guardian has agreed to the Terms and Privacy Policy for me". The choice is stored as `age_group` with `age_affirmed_at`. No date of birth is collected. Self-attestation cannot be verified, so the policy also relies on reports and moderation.
@@ -265,19 +278,28 @@ The owner chose a 13+ minimum age with self-attestation and parental-consent lan
 | Topic | Why it matters | Decision |
 | --- | --- | --- |
 | Minimum age and children's privacy (COPPA, GDPR-K, UK Children's Code, DSA minor protection) | The owner chose 13+ (D-03), so teens will use the platform. Counsel must review the sign-up wording, parental-consent language, data handling, and the safeguards in section 10.9 | D-03, D-26 |
-| Reporting obligations for child sexual exploitation material | Providers can have mandatory reporting duties (for example NCMEC in the US); a process must exist before launch | Before public launch |
+| Reporting obligations for child sexual exploitation material | Providers can have mandatory reporting duties: in the US, 18 U.S.C. § 2258A requires covered providers to report apparent violations to NCMEC's CyberTipline, and the REPORT Act of 2024 extended the preservation period for reported material to one year. Counsel must confirm how this applies and who files; a process must exist before launch | Before public launch; section 13.8 |
 | DMCA designated agent registration (US safe harbor) | Needed for the copyright process to give safe-harbor protection | D-17 |
 | Privacy laws (GDPR, UK GDPR, CCPA/CPRA) | Lawful basis, data export and deletion, retention, processor agreements. The MVP uses only strictly necessary cookies (session, theme); confirm with counsel that no consent banner is needed while that stays true | Before public launch |
 | Online-safety regimes (EU DSA, UK Online Safety Act) | May impose notice-and-action, statements of reasons, and risk duties depending on audience and size | Before public launch |
 | Terms of Service and marketplace role | State that the platform is not a party to commissions and does not process, hold, or protect payments | Before public launch |
 | Payment-provider and adult-content restrictions | Must be evaluated before any payments or adult-content work | Long-term |
 | Accessibility obligations (ADA, EN 301 549) | The WCAG 2.2 AA target supports compliance | Phase 7 |
+| COPPA "actual knowledge" and age screening | COPPA covers a general-audience service once it has actual knowledge that a user is under 13, for example from a birth date entered at sign-up or from a message. The FTC says an age screen may be used if no personal information is collected before age and under-13 visitors are blocked. Counsel must review the two-step design ([age safety plan section 4](./AGE_SAFETY.md)) and the procedure for an existing account found to be under 13 | D-27, D-35; section 13.8 |
+| Amended COPPA Rule (published 2025-04-22, effective 2025-06-23, most compliance due 2026-04-22) | Requires a written data retention policy, a written security program, and separate parental consent before non-integral disclosure of children's data to third parties. It matters if FurMarket ever holds under-13 data. The design uses no advertising trackers and no third-party sharing of account data | Before launch |
+| Parental consent for 13 to 17 | COPPA's parental-consent rules cover children under 13, the age FurMarket refuses. State laws on minors' social-media accounts, age assurance, and age-appropriate design vary, change, and are litigated. Counsel decides which apply to FurMarket and whether the sign-up statement is enough. Do not assume that displaying consent language satisfies any rule | D-35 |
+| Wording about age and safety | "Age verified", "safe for teens", and similar claims can be deceptive when the age is self-reported. They are not used anywhere. Counsel reviews all public wording | Permanent rule; before launch |
+| TAKE IT DOWN Act, Section 3 (FTC enforcement from 2026-05-19) | Covered platforms need a clear notice-and-removal process for non-consensual intimate imagery, including AI forgeries, and must remove it and known identical copies within 48 hours of a valid request. Counsel decides whether FurMarket is a covered platform. The SFW-only rule does not remove the duty to handle a request | Phase 6 |
+| Legal holds versus deletion rights | Preserving evidence can conflict with a deletion request. Define when a hold applies, how long it lasts, and what the privacy notice says | D-25; section 13.5 and 13.8 |
+| Legal requests and law-enforcement contact | Who receives a subpoena, warrant, or emergency request, who decides, how it is recorded | Section 13.8 |
 
 ## 12. Security review gates
 
 **At every phase review:** threat-model delta written; authorization matrix and registry coverage test green; `npm audit` clean or triaged with reasons; secret scan clean; security header tests green; new endpoints rate-limited; new tables reviewed for constraints, indexes, grants, and row-level security; logs checked for redaction; dependency changes reviewed.
 
 **Additional in Phase 2 onward:** upload fixture suite green.
+
+**Additional from the age-safety milestones onward (proposed):** the age scenario suite is green for every registered surface; no repository function returns another person's content without a `Viewer`; every contact and commission action declares its `age` rule; no moderation record is readable through any public path (tested); every moderation action has a reason, a case reference, and an audit entry; no wording anywhere calls a self-reported age "verified".
 
 **Phase 7 deep review:** ASVS Level 2 walk-through; manual penetration checklist covering each threat in section 3; dependency and install-script review; backup and restore drill; secret rotation drill; break-glass procedure review.
 
@@ -300,3 +322,128 @@ The owner chose a 13+ minimum age with self-attestation and parental-consent lan
 | Better Auth writes its own warnings to the console outside the redacting logger | Info | Open: routed into the logger in M1.3 (R15) |
 
 Verified sound, with the test that shows it: the limiter's single-statement upsert is atomic and parameterized; the sign-in `next` parameter and the confirmation `callbackURL` cannot leave the site; a forged or `null` Origin on a Server Action is refused; the session cookie is `HttpOnly`, `SameSite=Lax`, and `Secure` with the `__Secure-` prefix over https; `role`, `emailVerified`, and `ageAffirmedAt` cannot be set from input; under-13 cannot register; pages for a signed-in person are `no-store`; the securing function is `SECURITY INVOKER` with execute revoked from `PUBLIC`; the audit log is append-only for the application role.
+
+## 13. Age-safety enforcement and investigations (proposed)
+
+**Status: proposed, not built.** This section implements Parts 10 to 17 and 20 of the owner's requirements. The classification model, labels, preferences, and policy module are in the [age safety plan](./AGE_SAFETY.md). The tables are in [database design section 14](./DATABASE_DESIGN.md). Milestone S3 in the [roadmap](./ROADMAP.md) builds it. Everything marked **[legal review]** needs a qualified lawyer before launch.
+
+### 13.1 The policy: what counts as age misrepresentation
+
+FurMarket prohibits **intentionally giving false age information**. The policy applies to every user and is stated in the Terms (13.9), at sign-up (the acknowledgment), and on a help page. It covers:
+
+1. A 15-year-old falsely claiming to be 19.
+2. A 30-year-old falsely claiming to be 14.
+3. Giving false age information at registration on purpose.
+4. Manipulating account information to get around age-based rules.
+5. Making alternate accounts with false age groups.
+6. Pretending to be a minor or an adult to deceive other users.
+7. Trying to get around age-related safety rules through account manipulation.
+8. Falsifying age information again after receiving a restriction.
+
+A **good-faith mistake** (a typo, a misunderstanding of the form) is not misrepresentation. It is corrected through the age-status process ([age safety plan section 12](./AGE_SAFETY.md)) without penalty.
+
+### 13.2 Zero tolerance, with due process
+
+- **Policy.** Confirmed _intentional_ misrepresentation is handled with zero tolerance: ordinarily permanent termination.
+- **An accusation is never a finding.** A report opens a case. It does not change the account. Nobody is terminated because someone said so.
+- **Evidence.**
+
+| Counts as strong evidence | Never enough on its own |
+| --- | --- |
+| The person's own statements that contradict their recorded age | Appearance, voice, or avatar |
+| An admission | Art style, writing style, or interests |
+| Repeated changes to the age after a restriction | A single report, or several reports from one person |
+| Conflicting age groups across accounts that recorded signals show belong to one person | Someone else's guess |
+| Deliberate steps to bypass an age rule, documented in the case | A slow reply to a clarification request |
+
+- **Standard.** Termination requires a finding that intentional misrepresentation is more likely than not **and** at least one piece of evidence beyond the report itself. The owner confirms this standard (D-32). **[legal review]**
+- **Protective interim measures.** Authorized staff may restrict or suspend an account immediately when there is a credible safety risk, with a recorded reason. These are reviewed within a target the owner sets (recommended: 72 hours) and are never described as a finding.
+- **Documented decisions.** Every final decision records the finding, the evidence summary, the reasoning, who decided, and when. Termination for age misrepresentation should have a second reviewer's concurrence when there are two or more staff (D-32).
+- **Notice.** The person is told what was decided and how to appeal, with as much reason as is safe. They are never told who reported them.
+- **Not a crime by default.** Age misrepresentation does not automatically constitute a criminal offense. Any legal escalation depends on the law and the facts (13.8).
+
+Possible actions: temporary suspension; permanent termination; hiding the creator profile; removing listings (hidden and kept as records); review of affected commissions ([age safety plan section 10.1](./AGE_SAFETY.md)); blocking re-registration (13.7); other moderation actions; legal escalation (13.8).
+
+### 13.3 Reporting "Suspected Age Misrepresentation"
+
+- **Category** "Suspected Age Misrepresentation", reportable on users, profiles, listings, requests, proposals, and messages, with four sub-reasons: _Suspected minor posing as an adult_, _Suspected adult posing as a minor_, _Suspected bypass of age restrictions_, and _Other age-related safety concern_.
+- **The form** takes a description, the relevant account or item (picked from inside FurMarket and snapshotted as evidence), supporting evidence where appropriate, and optional extra context. It asks people not to post other people's private information, and does not accept links to outside sites as the only evidence.
+- **Confidential.** The reported account never learns who reported. Only staff can see the reporter.
+- **A report starts a review, not a verdict.** It creates a case in `OPEN`. Reports about a `MINOR` or `UNKNOWN` account, or alleging an adult posing as a minor, get high priority.
+- **Anti-abuse (T25).** A per-reporter daily limit and a per-target limit; one open age report per reporter and target; reports from a very new account, or from someone the target has blocked, are weighted down and flagged; a high share of dismissed reports lowers priority and can restrict the person's reporting; clearly malicious or retaliatory reporting is itself a policy violation with its own graduated response. Limits are tuned with real data, like the others (section 8).
+
+### 13.4 Investigations: workflow and permissions
+
+States: `OPEN`, `TRIAGED`, `INFO_REQUESTED`, `UNDER_REVIEW`, `DECIDED`, `APPEALED`, `APPEAL_DECIDED`, `CLOSED`, plus a `LEGAL_REVIEW` flag that can be set at any point (13.8).
+
+| Capability (Part 13) | Moderator | Admin |
+| --- | --- | --- |
+| Review a reported account and its authorized history (age status events, prior cases, restrictions, policy acceptances) | Yes | Yes |
+| Examine submitted evidence | Yes | Yes |
+| Add notes; request age clarification | Yes | Yes |
+| Impose an interim protective restriction | Yes, up to the target in 13.2 | Yes |
+| Record findings | Draft | Final |
+| Suspend (time-limited) | Propose | Yes |
+| Permanently terminate | No | Yes, with a second reviewer's concurrence when available |
+| Decide appeals | No | Yes, never the person who made the decision |
+| Read a private message | Only the reported item, with a reason, logged | Same |
+| Escalate a serious safety concern; set a legal hold | Flag | Yes |
+
+- **Role-based access.** Checked server-side in the staff-only module: `assertAccess("staff")` plus the permission above. Two-factor is required before any staff page loads (10.8).
+- **Request for clarification.** The person is notified with a deadline (recommended: 7 days) and a plain description of what is needed. No identity document is requested. If they do not respond, the account stays restricted as `UNKNOWN`. It is never terminated for silence alone.
+- **Private messages are never disclosed automatically.** Staff see only the specific reported message or thread, only with a recorded reason and case reference, and only where that is legally appropriate. **[legal review]**
+- **No self-moderation.** Staff cannot act on their own accounts or on cases involving people they have a recorded conflict with.
+
+### 13.5 Records, audit, and protecting them
+
+| Required record (Part 13) | Where |
+| --- | --- |
+| Administrator responsible | `audit_logs.actor_id` and `actor_role` |
+| Action performed | `audit_logs.action` (`moderation.*` and `age.*` names) |
+| Reason for the action | `audit_logs.reason`, required for those actions by a CHECK |
+| Relevant account | `audit_logs.target_type` and `target_id` |
+| Timestamp | `audit_logs.created_at` |
+| Investigation reference | New `audit_logs.case_id` |
+| Appeal status, if applicable | New `audit_logs.appeal_id`, plus the appeal's own state |
+
+- The audit log is already append-only for the application role. Case notes are append-only too (a correction is a new note). Evidence is a snapshot taken when it is attached and is never edited.
+- Cases, evidence, notes, appeals, and blocked identifiers live in tables with the same protection as every other table: deny-all row-level security, no grants for the hosting platform's API roles, no hosting-platform client in the app, and a staff-only repository. There is **no public path** to any of them (tested like T20).
+- **Retention.** Case records are kept until closure plus the window the owner sets (D-25), unless a legal hold applies. A deletion request does not erase held records, and the privacy notice says so. **[legal review]**
+- Messages to the affected person never contain the reporter's identity, internal notes, or other people's data.
+
+### 13.6 Appeals
+
+- **Who and when.** The person affected by a restriction, suspension, termination, or age classification decision, within a window the owner sets (recommended: 30 days from the notice).
+- **How.** A form reachable from the notice through an emailed, expiring, single-use link, so a suspended or terminated person can use it without signing in. It takes a statement and optional context, is rate-limited, and asks for no identity document.
+- **Who decides.** A different staff member from the one who made the original decision (D-23). While there is only one administrator, an independent second reviewer has to be arranged. That is an open staffing question (D-32).
+- **Outcomes.** Upheld, modified, or overturned. Overturning restores the account or classification, lifts the blocked identifier, and is recorded. The decision and reasons are recorded and sent to the person.
+- **Targets** (owner to confirm): acknowledge within 3 days, decide within 14. Interim restrictions stay unless the reviewer lifts them.
+
+### 13.7 Ban evasion
+
+- On termination, a keyed hash (HMAC-SHA-256 with a server-side secret) of the **normalized email** goes into `blocked_identifiers`, with the case and an expiry. The raw address is not kept there. Registration checks it and answers exactly as it does for any other registration ("check your email"), so the block cannot be probed. No account is created.
+- **No device fingerprinting in the MVP.** It is invasive, easy to defeat, and produces false positives. IP addresses are only a risk signal shown to staff during a case, never an automatic block, because many people share an address.
+- Staff can record "suspected same person" between accounts in a case, with the evidence. The usual process and standard apply.
+- The identifier is kept for a period the owner sets (recommended: 24 months, D-33) and is lifted if an appeal succeeds.
+- **Honest limit:** a determined person can use another email address. This control raises the effort and keeps decisions consistent. It does not make evasion impossible, and the docs never claim it does.
+
+### 13.8 Legal escalation
+
+- **Nothing is automatic.** An age-policy violation alone never triggers contact with law enforcement.
+- **Escalation triggers a human review.** Staff set `LEGAL_REVIEW` on the case when they see apparent child sexual exploitation material or enticement; a credible threat to someone's safety; a valid legal request (subpoena, warrant, court order); or reason to believe an account belongs to a child under 13.
+- **Procedure.** The reviewer (the owner or an admin, with counsel) decides what to do, records it, and preserves the evidence under a **legal hold**. Disclosures go only through the named legal contact and are logged. A hold pauses `eraseUserData` and retention purges for the held records.
+- **Content that may need reporting.** In the US, 18 U.S.C. § 2258A requires covered providers to report apparent child sexual exploitation violations to NCMEC's CyberTipline, and the REPORT Act of 2024 extended preservation of the reported material to one year. FurMarket needs a written procedure, a named person who files, and counsel's confirmation of how the law applies, before any public launch. **[legal review]**
+- **An account found to belong to someone under 13.** Suspend, stop processing, and follow counsel's instruction on deleting or seeking parental consent. The COPPA analysis is in section 11. **[legal review]**
+- Nothing in this section is approved legal text, and the owner must not present it as such.
+
+### 13.9 User-facing wording, and what needs a lawyer
+
+**Terms of Service: a new "Age accuracy" section** (the owner's suggested wording, to be reviewed by counsel before launch):
+
+> All FurMarket users are required to provide truthful and accurate information regarding their age eligibility. Intentionally misrepresenting your age, including falsely identifying yourself as either a minor or an adult, is a serious violation of FurMarket's Terms of Service. Users found to have deliberately misrepresented their age may have their accounts permanently terminated. FurMarket reserves the right to suspend accounts during investigations, restrict access to platform services, and take additional action as permitted or required by applicable law. Where circumstances warrant, FurMarket may cooperate with appropriate legal authorities. FurMarket is committed to maintaining a safe environment for all users, including minors and adults.
+
+**Registration acknowledgment** (unchecked, required, recorded with the timestamp and policy version):
+
+> I confirm that the age information I have provided is truthful and accurate. I understand that intentionally misrepresenting my age may result in permanent account termination and additional action where legally appropriate.
+
+**Legal and privacy readiness (Part 22): every item is unresolved until counsel has reviewed it.** The topics are age eligibility, parental consent, privacy protections for minors, data minimization, the limits of age assurance, account deletion, user reporting, marketplace obligations, data retention, moderation procedures, legal escalation, and consumer protection. The table in section 11 lists what each needs. FurMarket must not be described as legally compliant, or as "age verified", anywhere until that review is done.

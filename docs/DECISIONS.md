@@ -2,7 +2,7 @@
 
 **Last updated:** 2026-12-15 · The owner approved the plan on 2026-12-15 and answered the blocking questions (recorded in the statuses below). **Accepted** means decided. **Proposed** ADRs are the ones still tied to an open decision.
 
-Companion documents: [Architecture](./ARCHITECTURE.md) · [Database design](./DATABASE_DESIGN.md) · [Security and moderation](./SECURITY_AND_MODERATION.md) · [Roadmap](./ROADMAP.md) · [Checklist](./CHECKLIST.md)
+Companion documents: [Architecture](./ARCHITECTURE.md) · [Database design](./DATABASE_DESIGN.md) · [Security and moderation](./SECURITY_AND_MODERATION.md) · [Age safety](./AGE_SAFETY.md) · [Deployment](./DEPLOYMENT.md) · [Roadmap](./ROADMAP.md) · [Checklist](./CHECKLIST.md)
 
 ## 1. Open product and platform decisions
 
@@ -12,7 +12,7 @@ Recommended defaults are what the plan assumes if nothing else is said. **Blocki
 | --- | --- | --- | --- | --- | --- |
 | D-01 | Authentication library | Better Auth; Auth.js v5 (beta, maintenance mode); Clerk (hosted) | **Better Auth** | Phase 1 (blocking) | **Decided 2026-12-15: Better Auth** |
 | D-02 | PostgreSQL for local development and tests (none installed; no Docker or WSL) | `embedded-postgres` package (user space, no admin); PostgreSQL 18 via winget (admin, system-wide); Docker Desktop (needs WSL2 and likely a reboot); hosted dev database; owner-supplied `DATABASE_URL` | **`embedded-postgres`**, development and test only | Before M1.1 | **Owner deferred** (a later prompt will cover Vercel and Supabase). Proceeding with the default for local development and tests; production moves to Supabase per D-15 |
-| D-03 | Minimum age for accounts | 18+ self-attested; 13+ self-attested with parental-consent language | **18+ self-attested** for the MVP (lowest legal complexity; revisit with legal advice) | M1.1 sign-up form | **Decided 2026-12-15: 13+ self-attested with parental-consent language.** Still needs legal review. Safeguards in D-26 |
+| D-03 | Minimum age for accounts | 18+ self-attested; 13+ self-attested with parental-consent language | **18+ self-attested** for the MVP (lowest legal complexity; revisit with legal advice) | M1.1 sign-up form | **Decided 2026-12-15: 13+ self-attested with parental-consent language.** Still needs legal review. Safeguards in D-26. The age model is refined by D-27 to D-31 (proposed) |
 | D-04 | Brand direction (colors, logo, style references) | Owner-supplied; or the proposed warm amber, teal, and plum palette with paw motifs | Proposed palette unless the owner says otherwise | M1.2 | **Decided 2026-12-15:** dark-first using VS Code Dark Modern values; opt-in light theme from Light Modern; temporary brand art with swap points ([architecture section 12](./ARCHITECTURE.md)) |
 | D-05 | How listing inquiries work | `DIRECT` request through the request, proposal, commission pipeline (ADR-014); or a plain message thread | **`DIRECT` request** | Phase 3 planning | Open |
 | D-06 | Proposal revision rule | One active proposal per creator per request, edits recorded as revisions until decided, may resubmit after withdrawal while the request is open; or multiple parallel proposals | **One active proposal with revision history** | Phase 4 | Open |
@@ -23,19 +23,32 @@ Recommended defaults are what the plan assumes if nothing else is said. **Blocki
 | D-11 | Username rules | Length, characters, reserved names, change cooldown, redirects | 3 to 24 characters (letters, digits, underscore), case-insensitive unique, one change per 30 days, old name redirects 90 days and stays reserved | M1.4 | Open |
 | D-12 | Block semantics | Blocked user cannot message, inquire, propose, or see the blocker's requests; active commissions unaffected; or stricter | **As described** | Phase 6 | Open |
 | D-13 | Content policy lines: what counts as suggestive, limits on violence and gore, AI policy | Owner decision with legal review | Draft policy by Phase 2 start | Before Phase 2 content goes to testers | Open |
-| D-14 | Production object storage provider and development storage approach | Supabase Storage (S3-compatible API; a candidate given D-15); Cloudflare R2 (no egress fees); AWS S3; Backblaze B2; MinIO-compatible emulator for dev | Decide at the start of Phase 2, informed by the Supabase follow-up | Phase 2 start | Open |
-| D-15 | Hosting target | Self-hosted container platform; Vercel plus managed PostgreSQL; other | Stay portable until Phase 7 | Phase 7 | **Direction stated 2026-12-15: Vercel for hosting and Supabase for PostgreSQL.** Details come in the owner's follow-up prompt; ADR-020 records what the design already accommodates |
+| D-14 | Production object storage provider and development storage approach | Supabase Storage (S3-compatible API; a candidate given D-15); Cloudflare R2 (no egress fees); AWS S3; Backblaze B2; MinIO-compatible emulator for dev | Decide at the start of Phase 2, informed by the Supabase follow-up | Phase 2 start | **Direction stated 2026-12-15: Supabase Storage** (the owner's preferred architecture). Confirm at the start of Phase 2, after the Supabase staging project exists |
+| D-15 | Hosting target | Self-hosted container platform; Vercel plus managed PostgreSQL; other | Stay portable until Phase 7 | Phase 7 | **Direction stated 2026-12-15: Vercel for hosting and Supabase for PostgreSQL.** The follow-up arrived the same day (GitHub, Vercel, Supabase PostgreSQL and Storage, a future custom domain). The plan and open questions are in the [deployment guide](./DEPLOYMENT.md); ADR-020 records what the design accommodates. Nothing is deployed, and nothing is purchased without the owner's approval |
 | D-16 | Production email provider (SMTP) | Any SMTP-compatible provider | Decide before the first deployed environment | End of Phase 1 | Open |
 | D-17 | Copyright process: DMCA designated agent and legal review | Owner and counsel | Resolve before public launch | Phase 6 | Open |
 | D-18 | Terms of Service and Privacy Policy authorship; legal entity and jurisdiction | Owner and counsel | Resolve before public launch | Phase 6 | Open |
 | D-19 | Commission slots | Manual availability status plus a slot limit that only blocks confirmation beyond the limit; or automatic status changes | **Manual status, limit blocks confirmation** | Phase 2 | Open |
 | D-20 | Registration at launch | Open; or invite-only closed beta | Decide near Phase 7 | Phase 6 to 7 | Open |
-| D-21 | Repository hosting and CI | GitHub with GitHub Actions; other | GitHub Actions assumed | M1.0 | Open |
-| D-22 | License | Proprietary; open source | Owner decision; none added yet | Before code is shared | Open |
+| D-21 | Repository hosting and CI | GitHub with GitHub Actions; other | GitHub Actions assumed | M1.0 | **Decided and in use 2026-12-15:** GitHub (<https://github.com/FiearTheWolfdog/FurMarket>, branch `main`) with GitHub Actions. The first CI run passed lint, typecheck, unit tests, build, and the dependency audit on Linux. The repository is **public** (see D-39) |
+| D-22 | License | Proprietary; open source | Owner decision; none added yet | Before code is shared | **Needs attention:** the repository became public on 2026-12-15 with no license. Without one, others may view and fork it on GitHub but have no permission to reuse the code. The owner chooses a license or a proprietary notice |
 | D-23 | Moderation staffing and appeals | Who moderates, response targets, appeal reviewer | Minimal appeal path, different reviewer | Phase 6 | Open |
 | D-24 | Amendments after acceptance (deadline, price) | Not supported (cancel and recreate); or deadline-extension requests | **Not supported** in the MVP | Phase 5 | Open |
 | D-25 | Retention windows | Session IP, audit logs, soft-deleted evidence, backups | As in [database design section 10](./DATABASE_DESIGN.md) | Phase 6 to 7 | Open |
-| D-26 | Safeguards for minors on a 13+ platform (follows from D-03) | Self-declared age group (`ADULT` or `TEEN_13_17`) with restrictive defaults for teens and no unsolicited adult-to-teen direct messages; or no age-based behavior | **Self-declared age group with the restrictive defaults** in [security plan section 10.9](./SECURITY_AND_MODERATION.md) | Phase 1 for the data and defaults; Phase 6 for messaging rules | Open; needs legal review |
+| D-26 | Safeguards for minors on a 13+ platform (follows from D-03) | Self-declared age group (`ADULT` or `TEEN_13_17`) with restrictive defaults for teens and no unsolicited adult-to-teen direct messages; or no age-based behavior | **Self-declared age group with the restrictive defaults** in [security plan section 10.9](./SECURITY_AND_MODERATION.md) | Phase 1 for the data and defaults; Phase 6 for messaging rules | Open; needs legal review. Partly superseded by the proposals D-27 to D-31, which replace the "never public" rule and the two-value age group |
+| D-27 | Age data collected at sign-up (proposed 2026-12-15, [age safety plan](./AGE_SAFETY.md)) | (a) keep today's two-answer choice; (b) birth month and year, kept only while the account is a minor, asked before any other personal data; (c) full date of birth | **(b).** It lets minors move to adult automatically at 18, stores almost nothing for adults (used once, never kept), and fits the age-screen guidance. A full date of birth collects more than needed | Start of S1 | Open; legal review |
+| D-28 | Existing accounts when the new model arrives | (a) all become `UNKNOWN` until the person completes a short age step; (b) carry over the old self-reported value | **(a),** as Part 3 requires: nothing is auto-classified as an adult. Only development and test accounts exist today | Start of S1 | Open |
+| D-29 | What `UNKNOWN` accounts may do | Restricted like minors; treated like adults; blocked until resolved | **Restricted like minors:** browse, save, report, block, and complete age status; no new direct contact, inquiries, proposals, or publishing | S1 | Open |
+| D-30 | Who sees age-group labels | Everyone, including logged-out visitors and search engines (Part 4 as written); signed-in members only; only the person and staff | **Signed-in members only.** Showing "13-17" on the open web helps anyone searching for young people, while logged-out visitors cannot interact anyway. Reverses D-26's "never public" only for signed-in viewers | S1 | Open |
+| D-31 | Contact and commissions between adults and minors | (a) first contact always structured (inquiry, proposal, or commission), minors may be commission parties with safeguards; (b) as (a) but minors may not enter commissions in the MVP; (c) open contact | **(a) for contact.** For commissions, **(a) or (b)** is the owner's call: (b) is the simplest and lowest legal risk but excludes teen artists. The policy function is built either way | Phase 3 planning (S2 builds the function) | Open; legal review |
+| D-32 | Moderation roles, standard of proof, and concurrence | Who decides terminations; whether a second reviewer concurs; the evidence standard; response targets; who reviews appeals while there is one administrator | Admin decides, second reviewer when there are two or more staff; "more likely than not, plus one record beyond the report"; interim review 72 hours, report triage 24 hours for the highest priority, appeal acknowledged in 3 days and decided in 14; an independent trusted reviewer for appeals | Start of S3 | Open |
+| D-33 | Ban-evasion scope and retention | Keyed hash of the normalized email only; plus IP signals shown to staff; device fingerprinting | **Email hash only, no fingerprinting, kept 24 months** and lifted on a successful appeal | S3 | Open; legal review |
+| D-34 | Sequencing | The age-safety track (S1 to S3) before M1.3; or M1.3 first | **S1, S2, S3, then M1.3 to M1.5.** The age work changes registration and the account tables, and account deletion needs the legal-hold rules | Now | Open; awaiting the owner |
+| D-35 | Parental consent for 13 to 17 | Keep the sign-up statement (D-03); add a parent confirmation flow later; require consent before activation | **Keep the statement for the MVP** and get counsel's answer before launch. No parental-consent workflow is built without that answer | Before launch | Open; legal review |
+| D-36 | Staging and production separation | Separate Supabase projects with Vercel previews for staging and a protected production branch; Supabase branching; one shared project | **Separate projects.** A shared project risks staging changing production data | Deployment track D2 | Open |
+| D-37 | Hosting plans, costs, and the mail provider (with D-16) | Vercel Hobby or Pro; Supabase Free or a paid plan; an SMTP provider | The owner decides and nothing is purchased without approval. A commercial marketplace should read Vercel's current terms before choosing a plan. Supabase's free tier can pause a low-activity project and has fewer backup options | Deployment track D2 | Open |
+| D-38 | Delivery of mail that must arrive | Keep `after()` (best effort); a durable outbox drained by a scheduled job | **Outbox** once real mail exists. The version-matched Next.js docs say `after` is best-effort, is not retried, and is not for work that must complete, such as sending email | With D-16, in M1.3 | Open |
+| D-39 | Repository visibility | Keep public; make private until launch | The owner created it public. Secrets are verified absent, but the docs describe the security design and the age-safety plans. Consider private until launch, and choose a license (D-22) before keeping it public | Now | Open |
 
 ## 2. Architecture decision records
 
@@ -142,7 +155,7 @@ Recommended defaults are what the plan assumes if nothing else is said. **Blocki
 - **Why:** Guarantees deletion stays complete as the schema grows, while preserving what the other party legitimately needs.
 
 ### ADR-020 — Vercel and Supabase readiness
-- **Status:** Proposed (owner direction D-15; details pending the owner's follow-up prompt)
+- **Status:** Proposed (owner direction D-15; the owner's follow-up arrived 2026-12-15 and is planned in the [deployment guide](./DEPLOYMENT.md); every Supabase and Vercel behavior is still unverified until a staging project exists)
 - **Decision:** Keep the design portable, but validate it against Vercel serverless hosting and Supabase PostgreSQL:
   - Runtime queries use the pooled connection string. Migrations use a direct or session-pooler URL, which `prisma.config.ts` reads.
   - A dedicated application role and a separate migrator role replace the default `postgres` user.
@@ -200,3 +213,45 @@ Recommended defaults are what the plan assumes if nothing else is said. **Blocki
 - **Decision:** Every registration, however it ends, takes at least 250 ms (`withMinimumDuration`). An account whose email is not confirmed within 7 days is removed, together with its policy acceptances, which frees its username and address. Housekeeping runs from about one registration in a hundred, before anything that depends on the submitted email, so it adds no timing signal; staff accounts and accounts with audit history are never removed.
 - **Why:** A new address measurably took about 5 ms longer than one that already had an account, because only a new one creates a profile, which is a signal for finding out whether an address is registered. A response floor is the standard answer. Without expiry, anyone could hold usernames, or a stranger's address, indefinitely by registering them without confirming.
 - **Trade-offs:** About 230 ms of added latency on a rare flow. The floor only hides the difference while the real work stays below it, so it has to be re-measured on production hardware (Phase 7). With no scheduled job yet, the clean-up piggybacks on registrations; a scheduled job can call the same exported function later.
+
+### ADR-029 — Age classification is a three-value, server-maintained model with a stated basis
+- **Status:** Proposed (needs D-27 to D-29; not built)
+- **Decision:** Every account has a classification of `MINOR`, `ADULT`, or `UNKNOWN` in an `age_profiles` row, with a `basis` of `SELF_ATTESTED` or `STAFF_CONFIRMED`. `VERIFIED` is deliberately not a value yet: adding it takes a migration, which needs the owner's approval of a verification method first. A missing row means `UNKNOWN`. Only the age-safety module changes a classification, and a deferred constraint trigger refuses a change that has no matching `age_status_events` row.
+- **Why:** The owner's requirements say self-attestation is not verification, that nothing is auto-classified as an adult, and that classification must not be user-editable. Failing toward `UNKNOWN` means no bug or half-finished step can leave an account less protected. The basis lets the interface tell the truth about how sure we are.
+- **Trade-offs:** A new table and a trigger. Existing accounts need a one-time age step (D-28).
+
+### ADR-030 — One age policy module, applied through viewer-scoped queries and action declarations
+- **Status:** Proposed (not built)
+- **Decision:** `src/modules/age-safety/` holds pure functions (`visibleToViewer`, `canView`, `canInteract`, `canTransact`). Repository functions that return other people's content require a `Viewer` that only `getViewer()` can build, so leaving it out is a compile error. `defineAction` gains an `age` declaration for contact and commission actions, and the registry test fails if one is missing. A database CHECK refuses adult-only flags on non-adult rows. One scenario suite runs against every registered surface.
+- **Why:** The risk is not the rule, it is the one query that forgets it. Compile-time, registry-time, database-time, and test-time guards each catch what the others miss. Counts, facets, and suggestions use the same filter so hidden accounts are not revealed by a number.
+- **Trade-offs:** Every repository read gains a parameter. Surfaces that do not exist yet can only be tested at the policy and database level until they are built, which the checklist tracks openly.
+
+### ADR-031 — Age data minimization: birth month and year, only while a minor
+- **Status:** Proposed (needs D-27; not built)
+- **Decision:** Ask for birth month and year first, before any other personal data. Adults' values are used once and never stored. Minors' values are kept only to move them to `ADULT` automatically and are deleted at that moment. The age counts as reached from the first day of the month after the birthday month, so the system is never early and at most about a month late.
+- **Why:** Automatic age-up needs some birth data, but an exact date or an adult's age is not needed, and keeping less is safer and simpler to defend. The two-step flow follows the FTC's published age-screen guidance (counsel to confirm).
+- **Trade-offs:** A person can be treated as a minor for up to a month after turning 18. Counsel may prefer something different.
+
+### ADR-032 — The Trust and Safety core is built before more features
+- **Status:** Proposed (needs D-32; not built)
+- **Decision:** Milestone S3 builds reports (including the age category), cases with append-only notes and evidence, restrictions and suspension enforced in the action runner, termination records, appeals, blocked identifiers, and the audit extensions, with two-factor for staff. `reports`, `moderation_actions`, and `account_restrictions` move forward from Phase 6.
+- **Why:** Age rules without enforcement and due process are incomplete, and the roadmap already says messaging without abuse tools is not acceptable. Building the account-level core first means every later surface has something to report into.
+- **Trade-offs:** A large milestone before the marketplace features, and an admin area earlier than planned.
+
+### ADR-033 — Ban evasion is limited by a keyed email hash, not by fingerprints
+- **Status:** Proposed (needs D-33; not built)
+- **Decision:** A terminated account's normalized email is stored only as an HMAC-SHA-256 hash with a server-side key, in `blocked_identifiers`, with an expiry. Registration answers as it always does, so the block cannot be probed. No device fingerprinting. IP addresses are staff hints only.
+- **Why:** Fingerprinting is invasive, easy to defeat, and produces false positives. A keyed hash keeps addresses out of a leaked database.
+- **Trade-offs:** A determined person can use another email address. The docs say so.
+
+### ADR-034 — Each environment checks its own fingerprint at startup
+- **Status:** Proposed (needs D-36; not built)
+- **Decision:** A required `APP_ENV` (`development`, `test`, `staging`, `production`) and a one-row table written by the environment's bootstrap script must agree, and the app refuses to start otherwise. Staging and production use separate Supabase projects, secrets, and mail sandboxes.
+- **Why:** The most damaging staging mistake is connecting it to production data. A mismatch check turns a quiet disaster into a failed start.
+- **Trade-offs:** One more variable and one more bootstrap step per environment.
+
+### ADR-035 — Mail that must arrive goes through a durable outbox, not `after()`
+- **Status:** Proposed (needs D-38; not built). When built it supersedes the "after the response" part of ADR-027.
+- **Decision:** When real mail exists (D-16), a message is written to an outbox table in the same transaction as the event that needs it, and a scheduled job sends it with retries. `after()` may nudge the job but is not relied on.
+- **Why:** The version-matched Next.js documentation says `after` is best-effort, runs in the same process, is not retried, and stops at the route's maximum duration, and that work that must complete, such as sending email, belongs in a background job. A lost verification, security, or moderation notice is a real harm.
+- **Trade-offs:** A scheduled job is needed (Vercel's free plan allows cron only once a day, so a faster schedule needs a paid plan or another scheduler), and a small delay in delivery.

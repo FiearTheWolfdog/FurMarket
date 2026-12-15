@@ -4,6 +4,8 @@ A portfolio platform, creator marketplace, and commission request system for the
 
 > **Status: Phase 1 in progress. M1.0 (tooling), M1.1 (walking skeleton), and M1.2 (design system and shell) are done and verified.**
 > You can create an account, confirm your email, sign in, and sign out, against a real PostgreSQL database, in a dark-first interface with an optional light theme, a shared component set, strict security headers, rate limits, and tests at every layer. There is no password reset, profile editing, or marketplace feature yet. The [checklist](docs/CHECKLIST.md) lists exactly what exists and what does not.
+>
+> **Proposed, not built:** an age-safety and enforcement track and a deployment track, waiting for the owner's approval. See the [age safety plan](docs/AGE_SAFETY.md) and the [deployment guide](docs/DEPLOYMENT.md).
 
 ## MVP boundaries
 
@@ -22,6 +24,11 @@ A portfolio platform, creator marketplace, and commission request system for the
 | [docs/ROADMAP.md](docs/ROADMAP.md) | Phases and milestones with exit criteria, spec traceability, capability gating, risks, review gates |
 | [docs/CHECKLIST.md](docs/CHECKLIST.md) | Running feature checklist; an item is checked only when implemented, tested, and documented |
 | [docs/DECISIONS.md](docs/DECISIONS.md) | Architecture decision records and every open product decision with a recommended default |
+| [docs/AGE_SAFETY.md](docs/AGE_SAFETY.md) | **Proposed.** Age classification, labels, Age Preferences, the one age policy, protections for minors, and the test plan for the 25 age scenarios |
+| [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) | **Proposed.** Vercel and Supabase compatibility review, step-by-step guides, staging, domain, future deployments, and the readiness audit |
+| [docs/PRODUCTION_CHECKLIST.md](docs/PRODUCTION_CHECKLIST.md) | Launch checklist. An item is checked only when verified |
+
+The age-safety documents were proposed on 2026-12-15 and are not approved or built. Document names in the owner's requirements map onto these: moderation and security are both in `SECURITY_AND_MODERATION.md`, the database document is `DATABASE_DESIGN.md`, and development progress is the checklist plus the roadmap.
 
 ## Stack
 
@@ -88,6 +95,7 @@ For local work you set nothing by hand: `npm run db:start` writes `.env.local`. 
 - **Not deployable to the public yet.** Production refuses to start on a public host without a real mail transport, and only the local `file` transport exists.
 - **The account lifecycle is incomplete.** There is no password reset, change of email or password, session list, or account deletion yet (milestone M1.3).
 - **Age is self-reported and unverified.** Registration asks people to choose "18 or older" or "13 to 17, and a parent or guardian has agreed to the Terms and Privacy Policy for me". Nothing checks either answer, so the product must never describe an account as "age verified". No feature depends on age yet because no social or marketplace feature exists yet.
+- **Age safety, moderation, and enforcement are proposed, not built.** Adult-only browsing and contact settings, age-group labels, reporting, investigations, suspension, termination, and appeals do not exist. The design is in the [age safety plan](docs/AGE_SAFETY.md), and the app must not be opened to the public before it, and the legal review it depends on, are done.
 - **The legal pages are drafts.** Terms, Privacy Notice, and Community Guidelines need review by a qualified lawyer before launch, especially the 13+ policy and the parental-consent wording.
 - **Accessibility has automated coverage only.** The axe checks pass in all three themes, but a manual screen-reader pass is still owed. The Tooltip and Breadcrumbs components are not built.
 - **Hosting is unverified.** Vercel and Supabase behavior (connection pooling, sending mail after the response with Next.js `after()`, object storage) has not been exercised on real infrastructure.
